@@ -42,7 +42,8 @@ async def query(request: QueryRequest) -> QueryResponse:
         # Answer the question
         answer = service.answer(
             question=request.question,
-            max_steps=request.max_steps
+            max_steps=request.max_steps,
+            response_style=request.response_style
         )
         
         processing_time = time.time() - start_time
@@ -72,10 +73,13 @@ async def query(request: QueryRequest) -> QueryResponse:
     except TimeoutException as e:
         raise HTTPException(status_code=504, detail=str(e))
     except Exception as e:
-        logger.error(f"Error processing query: {e}", exc_info=True)
+        error_msg = str(e)
+        error_type = type(e).__name__
+        logger.error(f"Error processing query: {error_type}: {error_msg}", exc_info=True)
+        # Return more detailed error information for debugging
         raise HTTPException(
             status_code=500,
-            detail=f"Error processing query: {str(e)}"
+            detail=f"Error processing query: {error_type}: {error_msg}"
         )
 
 
@@ -100,7 +104,8 @@ async def query_stream(request: QueryRequest) -> EventSourceResponse:
         try:
             for chunk in service.stream_answer(
                 question=request.question,
-                max_steps=request.max_steps
+                max_steps=request.max_steps,
+                response_style=request.response_style
             ):
                 # Format as SSE
                 chunk_data = StreamChunk(**chunk)
@@ -126,4 +131,5 @@ async def query_stream(request: QueryRequest) -> EventSourceResponse:
             yield f"data: {error_chunk.model_dump_json()}\n\n"
     
     return EventSourceResponse(event_generator())
+
 

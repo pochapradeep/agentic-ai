@@ -47,3 +47,5 @@ echo ""
 echo "Running basic health check test..."
 python scripts/test_api.py --health-only
 
+
+

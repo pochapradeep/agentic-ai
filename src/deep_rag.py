@@ -160,8 +160,95 @@ class DeepRAGSystem:
                 print(f"  ⚠ Error setting up Tavily: {e}. Web search will be disabled.")
             self.web_search_tool = None
     
-    def _setup_agents(self):
+    def _get_socratic_prompt_addition(self, style: Optional[str], step_type: str) -> str:
+        """
+        Get Socratic prompt addition based on style and step type.
+        
+        Args:
+            style: Response style ("direct", "socratic_a", "socratic_b", "socratic_c")
+            step_type: Type of step ("planning", "query_rewrite", "retrieval", "reflection", "final_answer")
+        
+        Returns:
+            Additional prompt text for Socratic mode
+        """
+        if not style or style == "direct":
+            return ""
+        
+        if step_type == "planning":
+            if style == "socratic_a":
+                return """\n\nSOCRATIC MODE (Option A - Guiding Questions):
+Instead of creating a direct research plan, formulate questions that will guide the user to discover 
+the answer themselves. Each step should be a question that prompts deeper thinking and exploration.
+Frame the plan as a series of guiding questions that lead to understanding."""
+            elif style == "socratic_b":
+                return """\n\nSOCRATIC MODE (Option B - Answers as Questions):
+Create a research plan but frame each step as a question that explores the topic from different angles.
+The plan should be structured as questions that guide exploration while still providing a clear path forward."""
+            elif style == "socratic_c":
+                return """\n\nSOCRATIC MODE (Option C - Step-by-Step Questions):
+Break down the research into a sequence of questions, each building on the previous one.
+Each question should logically lead to the next, creating a step-by-step path to understanding."""
+        
+        elif step_type == "query_rewrite":
+            if style == "socratic_a":
+                return """\n\nSOCRATIC MODE: Rewrite the query as a guiding question that helps the user 
+think through the problem themselves, rather than directly seeking the answer."""
+            elif style == "socratic_b":
+                return """\n\nSOCRATIC MODE: Frame the query as an exploratory question that guides 
+investigation while still seeking specific information."""
+            elif style == "socratic_c":
+                return """\n\nSOCRATIC MODE: Formulate the query as a step in a sequence of questions 
+that build understanding incrementally."""
+        
+        elif step_type == "retrieval":
+            if style == "socratic_a":
+                return """\n\nSOCRATIC MODE: Consider which retrieval strategy would best support 
+guiding the user to discover answers through questions."""
+            elif style == "socratic_b":
+                return """\n\nSOCRATIC MODE: Choose a retrieval strategy that supports exploratory 
+questioning while gathering relevant information."""
+            elif style == "socratic_c":
+                return """\n\nSOCRATIC MODE: Select a retrieval strategy that supports step-by-step 
+question-based exploration."""
+        
+        elif step_type == "reflection":
+            if style == "socratic_a":
+                return """\n\nSOCRATIC MODE: Instead of directly summarizing findings, formulate 
+questions that help the user reflect on what they've learned and what they still need to discover."""
+            elif style == "socratic_b":
+                return """\n\nSOCRATIC MODE: Summarize findings but frame them as questions that 
+guide further exploration and understanding."""
+            elif style == "socratic_c":
+                return """\n\nSOCRATIC MODE: Present findings as answers to the current step's 
+question, then pose the next question in the sequence."""
+        
+        elif step_type == "final_answer":
+            if style == "socratic_a":
+                return """\n\nSOCRATIC MODE (Option A - Guiding Questions):
+Instead of providing a direct answer, ask guiding questions that help the user discover the answer 
+themselves. Use the research findings to craft thoughtful questions that lead the user to understand 
+the topic deeply. The goal is to help them think through the problem and reach their own conclusions 
+based on the evidence."""
+            elif style == "socratic_b":
+                return """\n\nSOCRATIC MODE (Option B - Answers as Questions):
+Provide the answer but frame it as a series of questions that guide exploration. Present the information 
+in a question-based format that encourages deeper thinking while still conveying the key findings."""
+            elif style == "socratic_c":
+                return """\n\nSOCRATIC MODE (Option C - Step-by-Step Questions):
+Present the answer as a series of questions that lead step-by-step to the conclusion. Each question 
+builds on the previous one, creating a logical progression that guides the user to understand the 
+complete answer."""
+        
+        return ""
+    
+    def _setup_agents(self, response_style: Optional[str] = None):
         """Set up all LLM agents."""
+        socratic_planning = self._get_socratic_prompt_addition(response_style, "planning")
+        socratic_query = self._get_socratic_prompt_addition(response_style, "query_rewrite")
+        socratic_retrieval = self._get_socratic_prompt_addition(response_style, "retrieval")
+        socratic_reflection = self._get_socratic_prompt_addition(response_style, "reflection")
+        socratic_final = self._get_socratic_prompt_addition(response_style, "final_answer")
+        
         # Planner Agent
         planner_prompt = ChatPromptTemplate.from_messages([
             ("system", """You are an expert research planner specializing in energy sector analysis. 
@@ -174,7 +261,7 @@ class DeepRAGSystem:
             - search_documents: Search the provided energy sector documents
             - search_web: Search the internet for current information
             
-            Create a plan with 3-5 steps that will comprehensively answer the question."""),
+            Create a plan with 3-5 steps that will comprehensively answer the question.""" + socratic_planning),
             ("human", "Question: {question}")
         ])
         self.planner_agent = planner_prompt | self.reasoning_llm.with_structured_output(Plan)
@@ -183,7 +270,7 @@ class DeepRAGSystem:
         query_rewriter_prompt = ChatPromptTemplate.from_messages([
             ("system", """You are a search query optimization expert specializing in energy sector and technical documents.
             Rewrite and expand the sub-question into an optimal search query that will retrieve the most relevant information.
-            Consider the keywords and past context when crafting the query."""),
+            Consider the keywords and past context when crafting the query.""" + socratic_query),
             ("human", """Sub-question: {sub_question}
             Keywords: {keywords}
             Past context: {past_context}
@@ -199,7 +286,7 @@ class DeepRAGSystem:
             - keyword_search: For exact term matching
             - hybrid_search: For complex queries needing both
             
-            Choose the best strategy for the given query."""),
+            Choose the best strategy for the given query.""" + socratic_retrieval),
             ("human", "Query: {sub_question}\n\nWhich retrieval strategy should be used?")
         ])
         self.retrieval_supervisor_agent = retrieval_supervisor_prompt | self.reasoning_llm.with_structured_output(RetrievalDecision)
@@ -207,7 +294,7 @@ class DeepRAGSystem:
         # Reflection Agent
         reflection_prompt = ChatPromptTemplate.from_messages([
             ("system", """You are a research analyst. Summarize the key findings from the retrieved context
-            for the given sub-question. Be concise but comprehensive."""),
+            for the given sub-question. Be concise but comprehensive.""" + socratic_reflection),
             ("human", "Sub-question: {sub_question}\n\nContext: {context}\n\nSummary:")
         ])
         self.reflection_agent = reflection_prompt | self.reasoning_llm | StrOutputParser()
@@ -315,6 +402,12 @@ class DeepRAGSystem:
             console.print("--- 🧠: Generating Plan ---")
         else:
             print("--- 🧠: Generating Plan ---")
+        
+        # Get response style from state and re-setup agents if needed
+        response_style = state.get("response_style", "direct")
+        if response_style and response_style != "direct":
+            self._setup_agents(response_style)
+        
         plan = self.planner_agent.invoke({"question": state["original_question"]})
         if HAS_RICH:
             rprint(plan)
@@ -556,10 +649,13 @@ class DeepRAGSystem:
                 source = doc.metadata.get('section') or doc.metadata.get('source', 'Unknown')
                 final_context += f"Source: {source}\nContent: {doc.page_content}\n\n"
         
+        response_style = state.get("response_style", "direct")
+        socratic_final = self._get_socratic_prompt_addition(response_style, "final_answer")
+        
         final_answer_prompt = ChatPromptTemplate.from_messages([
             ("system", """You are an expert energy sector analyst. Synthesize the research findings
             into a comprehensive, multi-paragraph answer for the user's original question.
-            Your answer must be grounded in the provided context. Include citations where appropriate."""),
+            Your answer must be grounded in the provided context. Include citations where appropriate.""" + socratic_final),
             ("human", "Original Question: {question}\n\nResearch History and Context:\n{context}")
         ])
         
@@ -675,18 +771,23 @@ class DeepRAGSystem:
             self.compiled_graph = self.graph.compile()
         return self.compiled_graph
     
-    def answer(self, question: str) -> str:
+    def answer(self, question: str, response_style: Optional[str] = "direct") -> str:
         """
         Answer a question using the deep RAG system.
         
         Args:
             question: The question to answer
+            response_style: Response style ("direct", "socratic_a", "socratic_b", "socratic_c")
             
         Returns:
             The answer string
         """
         if self.compiled_graph is None:
             self.compile()
+        
+        # Re-setup agents with response style if needed
+        if response_style and response_style != "direct":
+            self._setup_agents(response_style)
         
         graph_input: RAGState = {
             "original_question": question,
@@ -702,7 +803,8 @@ class DeepRAGSystem:
             "research_history": "",
             "final_answer": "",
             "current_step": 0,
-            "max_steps": self.config.get("max_reasoning_iterations", 7)
+            "max_steps": self.config.get("max_reasoning_iterations", 7),
+            "response_style": response_style
         }
         
         final_state = None

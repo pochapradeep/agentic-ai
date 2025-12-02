@@ -49,7 +49,8 @@ Answer a question using the Deep RAG system. Returns the complete answer after p
 {
   "question": "What are the key cost benchmarks for green hydrogen production in India?",
   "max_steps": 5,
-  "temperature": 0.0
+  "temperature": 0.0,
+  "response_style": "direct"
 }
 ```
 
@@ -57,6 +58,11 @@ Answer a question using the Deep RAG system. Returns the complete answer after p
 - `question` (required, string): The question to answer
 - `max_steps` (optional, integer): Maximum reasoning steps (1-20, default: 7)
 - `temperature` (optional, float): LLM temperature (0.0-2.0, default: from config)
+- `response_style` (optional, string): Response style mode (default: "direct")
+  - `"direct"`: Standard direct answers (default)
+  - `"socratic_a"`: Ask guiding questions instead of giving direct answers (help user discover the answer themselves)
+  - `"socratic_b"`: Provide answers but frame them as questions that guide exploration
+  - `"socratic_c"`: Break down the answer into step-by-step questions that lead to the conclusion
 
 **Response:**
 ```json
@@ -95,9 +101,14 @@ Answer a question using the Deep RAG system with real-time streaming updates via
 {
   "question": "What are the key cost benchmarks for green hydrogen production in India?",
   "max_steps": 5,
-  "temperature": 0.0
+  "temperature": 0.0,
+  "response_style": "direct"
 }
 ```
+
+**Parameters:**
+- Same as synchronous query endpoint
+- `response_style`: Applies Socratic mode to all reasoning steps (planning, retrieval, reflection, final answer)
 
 **Response Format:** Server-Sent Events (SSE)
 
@@ -207,6 +218,56 @@ curl -X POST "https://your-api-url/api/v1/query/stream" \
   --no-buffer
 ```
 
+## Socratic Response Modes
+
+The API supports three Socratic response modes that apply to all reasoning steps (planning, retrieval, reflection, and final answer generation). These modes encourage deeper thinking and exploration.
+
+### Mode A: Guiding Questions (`socratic_a`)
+
+Instead of providing direct answers, the system asks guiding questions that help users discover answers themselves.
+
+**Example Request:**
+```json
+{
+  "question": "What are green hydrogen cost benchmarks?",
+  "response_style": "socratic_a"
+}
+```
+
+**Example Response Style:**
+- Instead of: "Green hydrogen costs $2.50-$3.00 per kg..."
+- System asks: "What factors do you think influence green hydrogen production costs? Consider: What energy sources are used? What infrastructure is required? How do economies of scale affect pricing?"
+
+### Mode B: Answers as Questions (`socratic_b`)
+
+Provides answers but frames them as questions that guide exploration.
+
+**Example Request:**
+```json
+{
+  "question": "What are green hydrogen cost benchmarks?",
+  "response_style": "socratic_b"
+}
+```
+
+**Example Response Style:**
+- "Have you considered how renewable energy costs impact green hydrogen pricing? What role does electrolyzer efficiency play? How might government incentives affect the final cost to consumers?"
+
+### Mode C: Step-by-Step Questions (`socratic_c`)
+
+Breaks down the answer into a sequence of questions, each building on the previous one.
+
+**Example Request:**
+```json
+{
+  "question": "What are green hydrogen cost benchmarks?",
+  "response_style": "socratic_c"
+}
+```
+
+**Example Response Style:**
+- "First, what is green hydrogen and how is it produced? Next, what are the main cost components? Then, how do these components vary by region? Finally, what benchmarks emerge from current market data?"
+
 ### JavaScript/TypeScript
 
 #### Synchronous Request
@@ -219,7 +280,8 @@ const response = await fetch('https://your-api-url/api/v1/query', {
   },
   body: JSON.stringify({
     question: 'What are green hydrogen cost benchmarks?',
-    max_steps: 5
+    max_steps: 5,
+    response_style: 'socratic_a'  // Use Socratic mode
   })
 });
 

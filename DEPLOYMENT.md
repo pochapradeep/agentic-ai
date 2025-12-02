@@ -159,3 +159,4 @@ If you encounter import errors:
 3. Check that `src/` directory is in Python path
 4. Verify all dependencies are installed: `pip install -r requirements.txt`
 
+

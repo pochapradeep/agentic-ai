@@ -58,6 +58,7 @@ class RAGState(TypedDict):
     final_answer: str
     current_step: int
     max_steps: int
+    response_style: Optional[Literal["direct", "socratic_a", "socratic_b", "socratic_c"]]
 
 
 def get_past_context_str(past_steps: List[PastStep]) -> str:

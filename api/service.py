@@ -101,13 +101,14 @@ class DeepRAGService:
             "error": self._initialization_error
         }
     
-    def answer(self, question: str, max_steps: Optional[int] = None) -> str:
+    def answer(self, question: str, max_steps: Optional[int] = None, response_style: Optional[str] = "direct") -> str:
         """
         Answer a question using the Deep RAG system.
         
         Args:
             question: The question to answer
             max_steps: Optional maximum reasoning steps
+            response_style: Response style ("direct", "socratic_a", "socratic_b", "socratic_c")
             
         Returns:
             The answer string
@@ -130,19 +131,20 @@ class DeepRAGService:
                 self._deep_rag.compile()
         
         try:
-            return self._deep_rag.answer(question)
+            return self._deep_rag.answer(question, response_style=response_style)
         finally:
             # Restore original max_steps
             if max_steps is not None:
                 self._config["max_reasoning_iterations"] = original_max
     
-    def stream_answer(self, question: str, max_steps: Optional[int] = None):
+    def stream_answer(self, question: str, max_steps: Optional[int] = None, response_style: Optional[str] = "direct"):
         """
         Stream answer generation using the Deep RAG system.
         
         Args:
             question: The question to answer
             max_steps: Optional maximum reasoning steps
+            response_style: Response style ("direct", "socratic_a", "socratic_b", "socratic_c")
             
         Yields:
             Dictionary with chunk type and content
@@ -166,7 +168,7 @@ class DeepRAGService:
         try:
             # Import here to avoid circular imports
             from .streaming import stream_deep_rag_response
-            yield from stream_deep_rag_response(self._deep_rag, question)
+            yield from stream_deep_rag_response(self._deep_rag, question, response_style=response_style)
         finally:
             # Restore original max_steps
             if max_steps is not None:
@@ -197,4 +199,6 @@ def get_service() -> DeepRAGService:
     if _service_instance is None:
         _service_instance = DeepRAGService()
     return _service_instance
+
+
 

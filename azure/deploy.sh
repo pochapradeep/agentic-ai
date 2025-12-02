@@ -14,11 +14,21 @@ RESOURCE_GROUP="deep-rag-rg"
 LOCATION="eastus"
 CONTAINER_APP_NAME="deep-rag-api"
 ENVIRONMENT_NAME="deep-rag-env"
-REGISTRY_NAME="${RESOURCE_GROUP}acr"
+# ACR names must be alphanumeric only, 5-50 characters, no dashes
+# Remove dashes and replace 'rg' with 'acr' to create valid ACR name
+REGISTRY_NAME=$(echo "${RESOURCE_GROUP}" | tr -d '-' | sed 's/rg$/acr/')
+# Fallback: if transformation didn't work, use a simple name
+if [ -z "${REGISTRY_NAME}" ] || [ ${#REGISTRY_NAME} -lt 5 ]; then
+    REGISTRY_NAME="deepragacr"
+fi
+# Ensure max 50 characters (ACR requirement)
+REGISTRY_NAME="${REGISTRY_NAME:0:50}"
 IMAGE_NAME="${REGISTRY_NAME}.azurecr.io/${CONTAINER_APP_NAME}:latest"
 
 echo -e "${GREEN}Azure Container Apps Deployment Script${NC}"
 echo "=========================================="
+echo -e "${YELLOW}Using registry name: ${REGISTRY_NAME}${NC}"
+echo ""
 
 # Check if Azure CLI is installed
 if ! command -v az &> /dev/null; then
@@ -37,6 +47,37 @@ fi
 SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 echo -e "${GREEN}Using subscription: ${SUBSCRIPTION_ID}${NC}"
 
+# Register required resource providers
+echo -e "${YELLOW}Registering required resource providers...${NC}"
+echo -e "${YELLOW}This may take a few minutes on first run...${NC}"
+
+# Check and register ContainerRegistry provider
+if ! az provider show --namespace Microsoft.ContainerRegistry --query registrationState -o tsv 2>/dev/null | grep -q "Registered"; then
+    echo -e "${YELLOW}Registering Microsoft.ContainerRegistry...${NC}"
+    az provider register --namespace Microsoft.ContainerRegistry --wait
+    echo -e "${GREEN}ContainerRegistry provider registered${NC}"
+else
+    echo -e "${GREEN}ContainerRegistry provider already registered${NC}"
+fi
+
+# Check and register App provider (for Container Apps)
+if ! az provider show --namespace Microsoft.App --query registrationState -o tsv 2>/dev/null | grep -q "Registered"; then
+    echo -e "${YELLOW}Registering Microsoft.App...${NC}"
+    az provider register --namespace Microsoft.App --wait
+    echo -e "${GREEN}App provider registered${NC}"
+else
+    echo -e "${GREEN}App provider already registered${NC}"
+fi
+
+# Check and register OperationalInsights provider (for Log Analytics)
+if ! az provider show --namespace Microsoft.OperationalInsights --query registrationState -o tsv 2>/dev/null | grep -q "Registered"; then
+    echo -e "${YELLOW}Registering Microsoft.OperationalInsights...${NC}"
+    az provider register --namespace Microsoft.OperationalInsights --wait
+    echo -e "${GREEN}OperationalInsights provider registered${NC}"
+else
+    echo -e "${GREEN}OperationalInsights provider already registered${NC}"
+fi
+
 # Create resource group
 echo -e "${YELLOW}Creating resource group...${NC}"
 az group create \
@@ -46,12 +87,25 @@ az group create \
 
 # Create Azure Container Registry
 echo -e "${YELLOW}Creating Azure Container Registry...${NC}"
-az acr create \
-    --resource-group "${RESOURCE_GROUP}" \
-    --name "${REGISTRY_NAME}" \
-    --sku Basic \
-    --admin-enabled true \
-    --output none || echo "ACR already exists"
+if az acr show --name "${REGISTRY_NAME}" --resource-group "${RESOURCE_GROUP}" &> /dev/null; then
+    echo -e "${GREEN}ACR already exists${NC}"
+else
+    if az acr create \
+        --resource-group "${RESOURCE_GROUP}" \
+        --name "${REGISTRY_NAME}" \
+        --sku Basic \
+        --admin-enabled true \
+        --output none; then
+        echo -e "${GREEN}ACR created successfully${NC}"
+    else
+        echo -e "${RED}Failed to create ACR. Please ensure:${NC}"
+        echo -e "${RED}  1. Resource providers are registered (this may take a few minutes)${NC}"
+        echo -e "${RED}  2. You have permissions to create resources in this subscription${NC}"
+        echo -e "${YELLOW}You can check provider registration status with:${NC}"
+        echo -e "${YELLOW}  az provider show --namespace Microsoft.ContainerRegistry${NC}"
+        exit 1
+    fi
+fi
 
 # Get ACR login credentials
 echo -e "${YELLOW}Getting ACR credentials...${NC}"
@@ -146,4 +200,5 @@ echo "  - AZURE_OPENAI_ENDPOINT"
 echo "  - AZURE_OPENAI_DEPLOYMENT_NAME"
 echo "  - TAVILY_API_KEY (optional)"
 echo ""
+
 
