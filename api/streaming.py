@@ -1,6 +1,6 @@
 """Streaming implementation for Deep RAG responses."""
 import logging
-from typing import Dict, Any, Iterator
+from typing import Dict, Any, Iterator, Optional
 from datetime import datetime
 
 from src.deep_rag import DeepRAGSystem
@@ -9,13 +9,14 @@ from src.graph_nodes import RAGState
 logger = logging.getLogger(__name__)
 
 
-def stream_deep_rag_response(deep_rag: DeepRAGSystem, question: str) -> Iterator[Dict[str, Any]]:
+def stream_deep_rag_response(deep_rag: DeepRAGSystem, question: str, response_style: Optional[str] = "direct") -> Iterator[Dict[str, Any]]:
     """
     Stream Deep RAG response as it processes.
     
     Args:
         deep_rag: The Deep RAG system instance
         question: The question to answer
+        response_style: Response style ("direct", "socratic_a", "socratic_b", "socratic_c")
         
     Yields:
         Dictionary with chunk information
@@ -38,7 +39,8 @@ def stream_deep_rag_response(deep_rag: DeepRAGSystem, question: str) -> Iterator
         "research_history": "",
         "final_answer": "",
         "current_step": 0,
-        "max_steps": deep_rag.config.get("max_reasoning_iterations", 7)
+        "max_steps": deep_rag.config.get("max_reasoning_iterations", 7),
+        "response_style": response_style
     }
     
     recursion_limit = 200
@@ -137,4 +139,6 @@ def stream_deep_rag_response(deep_rag: DeepRAGSystem, question: str) -> Iterator
             },
             "timestamp": datetime.utcnow().isoformat()
         }
+
+
 

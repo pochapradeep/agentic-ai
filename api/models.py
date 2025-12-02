@@ -9,13 +9,18 @@ class QueryRequest(BaseModel):
     question: str = Field(..., description="The question to answer", min_length=1)
     max_steps: Optional[int] = Field(None, description="Maximum reasoning steps", ge=1, le=20)
     temperature: Optional[float] = Field(None, description="LLM temperature", ge=0.0, le=2.0)
+    response_style: Optional[Literal["direct", "socratic_a", "socratic_b", "socratic_c"]] = Field(
+        default="direct",
+        description="Response style: direct (default), socratic_a (guiding questions), socratic_b (answers as questions), socratic_c (step-by-step questions)"
+    )
     
     class Config:
         json_schema_extra = {
             "example": {
                 "question": "What are the key cost benchmarks for green hydrogen production in India?",
                 "max_steps": 5,
-                "temperature": 0.0
+                "temperature": 0.0,
+                "response_style": "direct"
             }
         }
 
@@ -98,4 +103,6 @@ class ErrorResponse(BaseModel):
     error_type: str = Field(..., description="Error type/class")
     timestamp: datetime = Field(default_factory=datetime.utcnow, description="Error timestamp")
     details: Optional[Dict[str, Any]] = Field(None, description="Additional error details")
+
+
 

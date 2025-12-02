@@ -59,3 +59,4 @@ If you accidentally commit API keys:
 ✅ `.env` file is in `.gitignore`
 ✅ `.env.example` provides a template without real keys
 
+

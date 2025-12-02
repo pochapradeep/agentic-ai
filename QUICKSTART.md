@@ -109,3 +109,4 @@ Make sure your `.env` file is properly configured with all required Azure OpenAI
 - Ensure `faiss-cpu` is installed: `pip install faiss-cpu`
 - Check that embeddings are working correctly
 
+

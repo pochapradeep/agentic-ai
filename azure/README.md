@@ -222,9 +222,34 @@ az containerapp update \
 
 ## Cleanup
 
-To delete all resources:
+### Using the Cleanup Script (Recommended)
+
+A cleanup script is provided to safely remove all resources:
 
 ```bash
+cd azure
+./cleanup.sh
+```
+
+The script will:
+- Delete the Container App
+- Delete the Container Apps Environment
+- Delete the Azure Container Registry
+- Optionally delete the entire Resource Group (with confirmation)
+
+The script includes safety confirmations and will show you what will be deleted before proceeding.
+
+### Manual Cleanup
+
+To delete all resources manually:
+
+```bash
+# Delete individual resources
+az containerapp delete --name deep-rag-api --resource-group deep-rag-rg --yes
+az containerapp env delete --name deep-rag-env --resource-group deep-rag-rg --yes
+az acr delete --name <registry-name> --resource-group deep-rag-rg --yes
+
+# Or delete the entire resource group (deletes everything)
 az group delete --name deep-rag-rg --yes --no-wait
 ```
 

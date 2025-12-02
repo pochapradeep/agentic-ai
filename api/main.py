@@ -104,14 +104,17 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
     """Handle general exceptions."""
-    logger.error(f"Unhandled exception: {exc}", exc_info=True)
+    error_type = type(exc).__name__
+    error_msg = str(exc)
+    logger.error(f"Unhandled exception: {error_type}: {error_msg}", exc_info=True)
+    # Use model_dump with mode='json' to handle datetime serialization
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content=ErrorResponse(
-            error="Internal server error",
-            error_type=type(exc).__name__,
-            details={"message": str(exc)}
-        ).model_dump()
+            error=f"Internal server error: {error_type}",
+            error_type=error_type,
+            details={"message": error_msg}
+        ).model_dump(mode='json')
     )
 
 
@@ -163,4 +166,5 @@ if __name__ == "__main__":
         reload=config.RELOAD,
         log_level=config.LOG_LEVEL.lower()
     )
+
 

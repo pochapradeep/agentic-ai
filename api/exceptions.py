@@ -1,10 +1,19 @@
-"""Custom exceptions for the API."""
-from typing import Optional, Dict, Any
+"""Custom exceptions for the Deep RAG API."""
+from typing import Optional
 
 
 class DeepRAGException(Exception):
-    """Base exception for Deep RAG API."""
-    def __init__(self, message: str, status_code: int = 500, details: Optional[Dict[str, Any]] = None):
+    """Base exception for Deep RAG API errors."""
+    
+    def __init__(self, message: str, status_code: int = 500, details: Optional[dict] = None):
+        """
+        Initialize the exception.
+        
+        Args:
+            message: Error message
+            status_code: HTTP status code
+            details: Additional error details
+        """
         self.message = message
         self.status_code = status_code
         self.details = details or {}
@@ -12,25 +21,30 @@ class DeepRAGException(Exception):
 
 
 class ServiceNotReadyException(DeepRAGException):
-    """Raised when the service is not ready to handle requests."""
-    def __init__(self, message: str = "Service is not ready", details: Optional[Dict[str, Any]] = None):
-        super().__init__(message, status_code=503, details=details)
+    """Exception raised when the service is not ready."""
+    
+    def __init__(self, message: str = "Service is not ready"):
+        super().__init__(message, status_code=503)
 
 
 class InvalidRequestException(DeepRAGException):
-    """Raised when the request is invalid."""
-    def __init__(self, message: str = "Invalid request", details: Optional[Dict[str, Any]] = None):
+    """Exception raised for invalid requests."""
+    
+    def __init__(self, message: str, details: Optional[dict] = None):
         super().__init__(message, status_code=400, details=details)
 
 
 class ProcessingException(DeepRAGException):
-    """Raised when processing fails."""
-    def __init__(self, message: str = "Processing failed", details: Optional[Dict[str, Any]] = None):
+    """Exception raised during processing."""
+    
+    def __init__(self, message: str, details: Optional[dict] = None):
         super().__init__(message, status_code=500, details=details)
 
 
 class TimeoutException(DeepRAGException):
-    """Raised when processing times out."""
-    def __init__(self, message: str = "Processing timeout", details: Optional[Dict[str, Any]] = None):
+    """Exception raised when a timeout occurs."""
+    
+    def __init__(self, message: str = "Request timeout", details: Optional[dict] = None):
         super().__init__(message, status_code=504, details=details)
+
 

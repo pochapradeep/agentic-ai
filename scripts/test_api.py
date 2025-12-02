@@ -6,7 +6,7 @@ import json
 import time
 import argparse
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Dict
 
 # Add project root to path
 project_root = Path(__file__).parent.parent
@@ -101,7 +101,8 @@ def test_health_endpoint(base_url: str, timeout: int = 10) -> bool:
         return False
 
 
-def test_sync_query(base_url: str, question: str, max_steps: Optional[int] = None, timeout: int = 300) -> bool:
+def test_sync_query(base_url: str, question: str, max_steps: Optional[int] = None, 
+                     response_style: Optional[str] = None, timeout: int = 300) -> bool:
     """Test the synchronous query endpoint."""
     print_header("Testing Synchronous Query Endpoint")
     
@@ -111,10 +112,14 @@ def test_sync_query(base_url: str, question: str, max_steps: Optional[int] = Non
     payload = {"question": question}
     if max_steps:
         payload["max_steps"] = max_steps
+    if response_style:
+        payload["response_style"] = response_style
     
     print_info(f"Question: {question}")
     if max_steps:
         print_info(f"Max steps: {max_steps}")
+    if response_style:
+        print_info(f"Response style: {response_style}")
     
     try:
         start_time = time.time()
@@ -167,7 +172,8 @@ def test_sync_query(base_url: str, question: str, max_steps: Optional[int] = Non
         return False
 
 
-def test_streaming_query(base_url: str, question: str, max_steps: Optional[int] = None, timeout: int = 300) -> bool:
+def test_streaming_query(base_url: str, question: str, max_steps: Optional[int] = None,
+                         response_style: Optional[str] = None, timeout: int = 300) -> bool:
     """Test the streaming query endpoint."""
     print_header("Testing Streaming Query Endpoint")
     
@@ -177,10 +183,14 @@ def test_streaming_query(base_url: str, question: str, max_steps: Optional[int] 
     payload = {"question": question}
     if max_steps:
         payload["max_steps"] = max_steps
+    if response_style:
+        payload["response_style"] = response_style
     
     print_info(f"Question: {question}")
     if max_steps:
         print_info(f"Max steps: {max_steps}")
+    if response_style:
+        print_info(f"Response style: {response_style}")
     
     try:
         start_time = time.time()
@@ -202,68 +212,100 @@ def test_streaming_query(base_url: str, question: str, max_steps: Optional[int] 
         
         chunk_count = 0
         answer_received = False
+        buffer = ""
         
-        for line in response.iter_lines():
-            if line:
-                line_str = line.decode('utf-8')
-                
-                if line_str.startswith('data: '):
-                    data_str = line_str[6:]  # Remove 'data: ' prefix
-                    
-                    if data_str == '[DONE]':
-                        print(f"\n{Colors.GREEN}✓ Stream completed{Colors.RESET}")
-                        break
-                    
-                    try:
-                        chunk = json.loads(data_str)
-                        chunk_count += 1
-                        chunk_type = chunk.get('type', 'unknown')
-                        content = chunk.get('content', '')
-                        step = chunk.get('step')
+        # Read SSE stream properly
+        for line_bytes in response.iter_lines(decode_unicode=False):
+            if not line_bytes:
+                # Empty line - process buffered data
+                if buffer:
+                    buffer = buffer.strip()
+                    if buffer.startswith('data: '):
+                        data_str = buffer[6:].strip()  # Remove 'data: ' prefix
                         
-                        # Color code by type
-                        if chunk_type == 'plan':
-                            color = Colors.CYAN
-                            icon = '📋'
-                        elif chunk_type == 'retrieval':
-                            color = Colors.BLUE
-                            icon = '🔍'
-                        elif chunk_type == 'reflection':
-                            color = Colors.YELLOW
-                            icon = '💭'
-                        elif chunk_type == 'answer':
-                            color = Colors.GREEN
-                            icon = '✅'
-                            answer_received = True
-                        elif chunk_type == 'complete':
-                            color = Colors.GREEN
-                            icon = '✓'
-                        elif chunk_type == 'error':
-                            color = Colors.RED
-                            icon = '✗'
-                        else:
-                            color = Colors.RESET
-                            icon = '•'
+                        if data_str == '[DONE]':
+                            print(f"\n{Colors.GREEN}✓ Stream completed{Colors.RESET}")
+                            break
                         
-                        step_str = f" [Step {step}]" if step else ""
-                        print(f"{color}{icon} [{chunk_type.upper()}]{step_str}{Colors.RESET}")
-                        
-                        # Print content preview
-                        if content:
-                            preview = content[:200] + "..." if len(content) > 200 else content
-                            print(f"   {preview}")
-                        
-                        # Print metadata if available
-                        metadata = chunk.get('metadata')
-                        if metadata:
-                            meta_str = ", ".join([f"{k}: {v}" for k, v in metadata.items() if v])
-                            if meta_str:
-                                print(f"   {Colors.YELLOW}Metadata: {meta_str}{Colors.RESET}")
-                        
-                        print()
-                        
-                    except json.JSONDecodeError:
-                        print_warning(f"Could not parse chunk: {data_str[:100]}")
+                        if data_str:
+                            try:
+                                chunk = json.loads(data_str)
+                                chunk_count += 1
+                                chunk_type = chunk.get('type', 'unknown')
+                                content = chunk.get('content', '')
+                                step = chunk.get('step')
+                                
+                                # Color code by type
+                                if chunk_type == 'plan':
+                                    color = Colors.CYAN
+                                    icon = '📋'
+                                elif chunk_type == 'retrieval':
+                                    color = Colors.BLUE
+                                    icon = '🔍'
+                                elif chunk_type == 'reflection':
+                                    color = Colors.YELLOW
+                                    icon = '💭'
+                                elif chunk_type == 'answer':
+                                    color = Colors.GREEN
+                                    icon = '✅'
+                                    answer_received = True
+                                elif chunk_type == 'complete':
+                                    color = Colors.GREEN
+                                    icon = '✓'
+                                elif chunk_type == 'error':
+                                    color = Colors.RED
+                                    icon = '✗'
+                                else:
+                                    color = Colors.RESET
+                                    icon = '•'
+                                
+                                step_str = f" [Step {step}]" if step is not None else ""
+                                print(f"{color}{icon} [{chunk_type.upper()}]{step_str}{Colors.RESET}")
+                                
+                                # Print content preview
+                                if content:
+                                    preview = content[:200] + "..." if len(content) > 200 else content
+                                    print(f"   {preview}")
+                                
+                                # Print metadata if available
+                                metadata = chunk.get('metadata')
+                                if metadata:
+                                    # Format metadata nicely
+                                    meta_items = []
+                                    for k, v in metadata.items():
+                                        if v:
+                                            if isinstance(v, list):
+                                                if len(v) > 3:
+                                                    meta_items.append(f"{k}: {len(v)} items")
+                                                else:
+                                                    meta_items.append(f"{k}: {v}")
+                                            else:
+                                                meta_items.append(f"{k}: {v}")
+                                    if meta_items:
+                                        print(f"   {Colors.YELLOW}Metadata: {', '.join(meta_items[:3])}{Colors.RESET}")
+                                
+                                print()
+                                
+                            except json.JSONDecodeError as e:
+                                print_warning(f"Could not parse chunk (length: {len(data_str)}): {str(e)}")
+                                if len(data_str) < 500:
+                                    print_warning(f"  Data: {data_str[:200]}")
+                    buffer = ""
+                continue
+            
+            # Decode line
+            try:
+                line_str = line_bytes.decode('utf-8')
+            except UnicodeDecodeError:
+                line_str = line_bytes.decode('utf-8', errors='replace')
+            
+            # Accumulate lines until we get an empty line
+            if line_str.startswith('data: '):
+                buffer = line_str
+            elif buffer:
+                buffer += "\n" + line_str
+            else:
+                buffer = line_str
         
         elapsed = time.time() - start_time
         print_info(f"Total chunks received: {chunk_count}")
@@ -318,6 +360,41 @@ def test_root_endpoint(base_url: str) -> bool:
         return False
 
 
+def test_socratic_modes(base_url: str, question: str, max_steps: Optional[int] = None, 
+                         timeout: int = 300) -> Dict[str, bool]:
+    """Test all Socratic response modes."""
+    print_header("Testing Socratic Response Modes")
+    
+    modes = {
+        "direct": "Direct answers (default)",
+        "socratic_a": "Guiding questions (Option A)",
+        "socratic_b": "Answers as questions (Option B)",
+        "socratic_c": "Step-by-step questions (Option C)"
+    }
+    
+    results = {}
+    
+    for mode, description in modes.items():
+        print(f"\n{Colors.BOLD}Testing {mode.upper()}: {description}{Colors.RESET}")
+        print(f"{Colors.CYAN}{'─' * 60}{Colors.RESET}")
+        
+        # Test synchronous endpoint
+        sync_result = test_sync_query(
+            base_url, 
+            question, 
+            max_steps=max_steps,
+            response_style=mode,
+            timeout=timeout
+        )
+        
+        results[f"{mode}_sync"] = sync_result
+        
+        # Small delay between tests
+        time.sleep(1)
+    
+    return results
+
+
 def main():
     """Main test function."""
     parser = argparse.ArgumentParser(
@@ -336,6 +413,15 @@ Examples:
 
   # Test only streaming
   python scripts/test_api.py --stream-only
+
+  # Test with specific response style
+  python scripts/test_api.py --response-style socratic_a
+
+  # Test all Socratic modes
+  python scripts/test_api.py --test-socratic
+
+  # Test Socratic mode with custom question
+  python scripts/test_api.py --test-socratic --question "What are green hydrogen cost benchmarks?"
 
   # Test with custom base URL
   python scripts/test_api.py --base-url http://localhost:8000
@@ -394,6 +480,20 @@ Examples:
         help="Disable colored output"
     )
     
+    parser.add_argument(
+        "--response-style",
+        type=str,
+        choices=["direct", "socratic_a", "socratic_b", "socratic_c"],
+        default=None,
+        help="Response style to test (direct, socratic_a, socratic_b, socratic_c)"
+    )
+    
+    parser.add_argument(
+        "--test-socratic",
+        action="store_true",
+        help="Test all Socratic response modes"
+    )
+    
     args = parser.parse_args()
     
     # Disable colors if requested
@@ -417,21 +517,33 @@ Examples:
     if args.health_only or not (args.sync_only or args.stream_only):
         results['health'] = test_health_endpoint(base_url, timeout=args.timeout)
     
+    # Test Socratic modes if requested
+    if args.test_socratic:
+        socratic_results = test_socratic_modes(
+            base_url,
+            args.question,
+            max_steps=args.max_steps,
+            timeout=args.timeout
+        )
+        results.update(socratic_results)
+    
     # Test synchronous query
-    if args.sync_only or not (args.health_only or args.stream_only):
+    if args.sync_only or not (args.health_only or args.stream_only or args.test_socratic):
         results['sync'] = test_sync_query(
             base_url, 
             args.question, 
             max_steps=args.max_steps,
+            response_style=args.response_style,
             timeout=args.timeout
         )
     
     # Test streaming query
-    if args.stream_only or not (args.health_only or args.sync_only):
+    if args.stream_only or not (args.health_only or args.sync_only or args.test_socratic):
         results['stream'] = test_streaming_query(
             base_url, 
             args.question, 
             max_steps=args.max_steps,
+            response_style=args.response_style,
             timeout=args.timeout
         )
     
@@ -453,4 +565,5 @@ Examples:
 
 if __name__ == "__main__":
     main()
+
 

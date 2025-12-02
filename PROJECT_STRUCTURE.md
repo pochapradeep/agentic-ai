@@ -117,4 +117,3 @@ agentic-ai-deep-rag/
 2. Update imports in notebook to use `from src import ...`
 3. Test the modules individually
 4. Commit and push to your git repository
-

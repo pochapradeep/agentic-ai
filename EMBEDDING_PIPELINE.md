@@ -216,3 +216,4 @@ def generate_embeddings_endpoint():
 - Add batch processing for large document sets
 - Add embedding quality metrics
 
+

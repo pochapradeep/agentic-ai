@@ -83,11 +83,29 @@ cp .env.example .env
 Create a `.env` file with the following variables:
 
 ```env
-# Azure OpenAI
+# Azure OpenAI - Chat Completion Model (for LLM operations)
 AZURE_OPENAI_API_KEY=your-api-key
 AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/
-AZURE_OPENAI_API_VERSION=2025-01-01-preview
-AZURE_OPENAI_DEPLOYMENT_NAME=your-deployment-name
+AZURE_OPENAI_API_VERSION=2024-08-01-preview
+AZURE_OPENAI_DEPLOYMENT_NAME=your-chat-model-deployment
+# Examples: gpt-4o-mini, gpt-3.5-turbo, gpt-4
+# IMPORTANT: This must be a CHAT COMPLETION model, not an embedding model!
+
+# Embedding Model Configuration
+# Option 1: Azure OpenAI Embeddings
+EMBEDDING_PROVIDER=azure_openai
+EMBEDDING_MODEL=text-embedding-3-small
+# Examples: text-embedding-3-small, text-embedding-3-large
+
+# Option 2: Ollama Embeddings (requires Ollama running locally)
+# EMBEDDING_PROVIDER=ollama
+# EMBEDDING_MODEL=nomic-embed-text
+# OLLAMA_BASE_URL=http://localhost:11434
+# Examples: nomic-embed-text, mxbai-embed-large, all-minilm
+
+# Note: AZURE_OPENAI_ENDPOINT should be the BASE URL only (without /deployments/...)
+# Example: https://your-resource.openai.azure.com/
+# NOT: https://your-resource.openai.azure.com/openai/deployments/.../embeddings?api-version=...
 
 # Optional
 LANGSMITH_API_KEY=your-langsmith-key
@@ -143,12 +161,74 @@ docker build -t deep-rag-api .
 ```
 
 2. **Run the container:**
-```bash
-docker run -p 8000:8000 \
-  -e AZURE_OPENAI_API_KEY=your-key \
-  -e AZURE_OPENAI_ENDPOINT=your-endpoint \
-  deep-rag-api
-```
+
+   **Option A: Mount data folder as volume (Recommended)**
+   
+   **Using Azure OpenAI Embeddings:**
+   ```bash
+   docker run -p 8000:8000 \
+     -v $(pwd)/data:/app/data \
+     -v $(pwd)/vector_store:/app/vector_store \
+     -e AZURE_OPENAI_API_KEY=your-key \
+     -e AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/ \
+     -e AZURE_OPENAI_DEPLOYMENT_NAME=your-chat-model-deployment \
+     -e AZURE_OPENAI_API_VERSION=2024-08-01-preview \
+     -e EMBEDDING_PROVIDER=azure_openai \
+     -e EMBEDDING_MODEL=text-embedding-3-small \
+     deep-rag-api
+   ```
+   
+   **Using Ollama Embeddings (Mac/Windows):**
+   ```bash
+   docker run -p 8000:8000 \
+     -v $(pwd)/data:/app/data \
+     -v $(pwd)/vector_store:/app/vector_store \
+     -e AZURE_OPENAI_API_KEY=your-key \
+     -e AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/ \
+     -e AZURE_OPENAI_DEPLOYMENT_NAME=your-chat-model-deployment \
+     -e AZURE_OPENAI_API_VERSION=2024-08-01-preview \
+     -e EMBEDDING_PROVIDER=ollama \
+     -e EMBEDDING_MODEL=nomic-embed-text \
+     -e OLLAMA_BASE_URL=http://host.docker.internal:11434 \
+     deep-rag-api
+   ```
+   
+   **Using Ollama Embeddings (Linux):**
+   ```bash
+   docker run -p 8000:8000 --network host \
+     -v $(pwd)/data:/app/data \
+     -v $(pwd)/vector_store:/app/vector_store \
+     -e AZURE_OPENAI_API_KEY=your-key \
+     -e AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/ \
+     -e AZURE_OPENAI_DEPLOYMENT_NAME=your-chat-model-deployment \
+     -e AZURE_OPENAI_API_VERSION=2024-08-01-preview \
+     -e EMBEDDING_PROVIDER=ollama \
+     -e EMBEDDING_MODEL=nomic-embed-text \
+     -e OLLAMA_BASE_URL=http://localhost:11434 \
+     deep-rag-api
+   ```
+   
+   **Important:** 
+   - `AZURE_OPENAI_DEPLOYMENT_NAME` must be a **chat completion model** (e.g., `gpt-4o-mini`, `gpt-3.5-turbo`)
+   - For Ollama: Ensure Ollama is running on your host and the embedding model is pulled (e.g., `ollama pull nomic-embed-text`)
+   - For Mac/Windows: Use `host.docker.internal` to access host's Ollama from container
+   - For Linux: Use `--network host` or replace `host.docker.internal` with your host IP
+
+   **Option B: Include data in image (Alternative)**
+   
+   If you want to include documents in the image, remove `data/` from `.dockerignore` and rebuild:
+   ```bash
+   # Edit .dockerignore to remove the 'data/' line
+   docker build -t deep-rag-api .
+   docker run -p 8000:8000 \
+     -e AZURE_OPENAI_API_KEY=your-key \
+     -e AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/ \
+     -e AZURE_OPENAI_DEPLOYMENT_NAME=your-deployment-name \
+     -e AZURE_OPENAI_API_VERSION=2025-01-01-preview \
+     deep-rag-api
+   ```
+
+   **Note:** The `data/` folder is excluded from the Docker image by default (see `.dockerignore`). You must either mount it as a volume (Option A) or remove it from `.dockerignore` and rebuild (Option B).
 
 #### Azure Container Apps Deployment
 
@@ -233,4 +313,3 @@ MIT License
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
-
